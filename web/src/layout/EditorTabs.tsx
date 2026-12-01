@@ -58,10 +58,11 @@ interface Props {
   renderTab: (tab: Tab) => ReactNode;
   tabActions?: (tab: Tab) => ReactNode;
   emptyMessage: string;
+  onRevealFile: (path: string) => void;
 }
 
 // 탭은 모두 마운트해 두고 비활성 탭은 숨긴다(스크롤 위치·에디터 상태 유지)
-export function EditorTabs({ renderTab, tabActions, emptyMessage }: Props) {
+export function EditorTabs({ renderTab, tabActions, emptyMessage, onRevealFile }: Props) {
   const { tabs, activeTabId, setActiveTab, closeTab, closeOthers, closeAll } = useStore();
   const barRef = useRef<HTMLDivElement>(null);
   const diffTitleCount = new Map<string, number>();
@@ -72,11 +73,14 @@ export function EditorTabs({ renderTab, tabActions, emptyMessage }: Props) {
     barRef.current?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeTabId, tabs.length]);
 
-  const openTabMenu = (id: string, e: React.MouseEvent) => {
+  const openTabMenu = (tab: Tab, e: React.MouseEvent) => {
     e.preventDefault();
+    const path = tab.kind === 'diff' ? tab.change.path : tab.path;
     useContextMenu.getState().open(e.clientX, e.clientY, [
-      { label: '이 탭 닫기', onSelect: () => closeTab(id) },
-      { label: '다른 탭 모두 닫기', disabled: tabs.length < 2, onSelect: () => closeOthers(id) },
+      { label: '파일 트리에서 보기', onSelect: () => onRevealFile(path) },
+      'separator',
+      { label: '이 탭 닫기', onSelect: () => closeTab(tab.id) },
+      { label: '다른 탭 모두 닫기', disabled: tabs.length < 2, onSelect: () => closeOthers(tab.id) },
       { label: '모든 탭 닫기', onSelect: closeAll },
     ]);
   };
@@ -100,7 +104,7 @@ export function EditorTabs({ renderTab, tabActions, emptyMessage }: Props) {
             className={`tab ${t.id === activeTabId ? 'active' : ''}`}
             onClick={() => setActiveTab(t.id)}
             onAuxClick={(e) => e.button === 1 && closeTab(t.id)}
-            onContextMenu={(e) => openTabMenu(t.id, e)}
+            onContextMenu={(e) => openTabMenu(t, e)}
           >
             <TabLabel tab={t} showTag={t.kind === 'diff' && (diffTitleCount.get(tabTitle(t)) ?? 0) > 1} />
             {tabActions?.(t)}

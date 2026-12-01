@@ -200,6 +200,7 @@ function useNarrow() {
 
 export function App() {
   const [leftPaneVisible, setLeftPaneVisible] = useState(() => getPref('leftPaneVisible', true));
+  const [fileToReveal, setFileToReveal] = useState<string | null>(null);
   const { position: sidebarPosition, belowTools: sidebarBelowTools } = useSidebarLayout();
   const narrow = useNarrow();
   const atBottom = sidebarPosition === 'bottom' || (sidebarPosition === 'auto' && narrow);
@@ -221,11 +222,17 @@ export function App() {
   useFindInFilesKey();
   const unsentCount = useFeedback((s) => s.comments.filter((c) => !c.sentAt).length);
 
-  const toggleLeftPane = () => {
-    const visible = !leftPaneVisible;
+  const setSidebarVisible = (visible: boolean) => {
     setLeftPaneVisible(visible);
     setPref('leftPaneVisible', visible, { immediate: true });
   };
+  const revealInFileTree = (path: string) => {
+    if (!leftPaneVisible) setSidebarVisible(true);
+    setFileToReveal(path);
+  };
+  const fileBrowser = (
+    <ChangesAndFiles fileToReveal={fileToReveal} onRevealFile={revealInFileTree} onRevealDone={() => setFileToReveal(null)} />
+  );
 
   const sidebar = showBottomSidebar && (
     <Fragment key="sidebar">
@@ -239,7 +246,7 @@ export function App() {
         onResize={(px) => setCommitsRatio(Math.min(px, rowWidth() - 200) / rowWidth())}
         min={200}
       />
-      <ChangesAndFiles />
+      {fileBrowser}
     </Fragment>
   );
   const tools = (
@@ -253,7 +260,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar leftPaneVisible={leftPaneVisible} onToggleLeftPane={toggleLeftPane} atBottom={atBottom} />
+      <TopBar leftPaneVisible={leftPaneVisible} onToggleLeftPane={() => setSidebarVisible(!leftPaneVisible)} atBottom={atBottom} />
       <div className={leftPaneVisible ? 'main' : 'main left-pane-hidden'}>
         {!atBottom && (
           <>
@@ -262,13 +269,13 @@ export function App() {
                 <CommitList />
               </div>
               <Splitter direction="horizontal" size={commitsHeight} onResize={setCommitsHeight} />
-              <ChangesAndFiles />
+              {fileBrowser}
             </div>
             <Splitter direction="vertical" size={leftWidth} onResize={setLeftWidth} min={200} />
           </>
         )}
         <div className="center-pane">
-          <EditorTabs renderTab={renderTab} tabActions={fileCommentButton} emptyMessage={emptyViewerMessage} />
+          <EditorTabs renderTab={renderTab} tabActions={fileCommentButton} emptyMessage={emptyViewerMessage} onRevealFile={revealInFileTree} />
           {showBottomSidebar && <Splitter direction="horizontal" size={sidebarHeight} onResize={setSidebarHeight} invert />}
           <div
             id={showBottomSidebar ? 'left-pane' : undefined}

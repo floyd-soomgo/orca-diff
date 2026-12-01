@@ -1,28 +1,42 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getWorktreeFiles } from '../api.ts';
 import { useStore } from '../store.ts';
 import { ChangesTree, TreeSearchIcon, Twisty } from './ChangesTree.tsx';
 import { buildFileTree, type DirNode } from './changeTree.ts';
 
-export function ChangesAndFiles() {
+interface RevealProps {
+  fileToReveal: string | null;
+  onRevealDone: () => void;
+}
+
+export function ChangesAndFiles({ fileToReveal, onRevealDone, onRevealFile }: RevealProps & { onRevealFile: (path: string) => void }) {
   const [showFiles, setShowFiles] = useState(false);
+  useEffect(() => {
+    if (fileToReveal !== null) setShowFiles(true);
+  }, [fileToReveal]);
   const panelTabs = (
     <div className="bottom-tabs" role="group" aria-label="저장소 탐색">
-      <button className={showFiles ? '' : 'active'} aria-pressed={!showFiles} onClick={() => setShowFiles(false)}>Changes</button>
+      <button className={showFiles ? '' : 'active'} aria-pressed={!showFiles} onClick={() => {
+        setShowFiles(false);
+        if (fileToReveal !== null) onRevealDone();
+      }}>Changes</button>
       <button className={showFiles ? 'active' : ''} aria-pressed={showFiles} onClick={() => setShowFiles(true)}>Files</button>
     </div>
   );
 
   return (
     <div className="changes-and-files">
-      <div className="file-browser-pane" hidden={showFiles}><ChangesTree panelTabs={panelTabs} /></div>
-      <div className="file-browser-pane" hidden={!showFiles}><ProjectFiles active={showFiles} panelTabs={panelTabs} /></div>
+      <div className="file-browser-pane" hidden={showFiles}><ChangesTree panelTabs={panelTabs} onRevealFile={onRevealFile} /></div>
+      <div className="file-browser-pane" hidden={!showFiles}>
+        <ProjectFiles active={showFiles} panelTabs={panelTabs} fileToReveal={fileToReveal} onRevealDone={onRevealDone} />
+      </div>
     </div>
   );
 }
 
-function ProjectFiles({ active, panelTabs }: { active: boolean; panelTabs: ReactNode }) {
+function ProjectFiles({ active, panelTabs, fileToReveal, onRevealDone }: RevealProps & { active: boolean; panelTabs: ReactNode }) {
   const openFile = useStore((s) => s.openFile);
+  const toast = useStore((s) => s.toast);
   const refreshTick = useStore((s) => s.refreshTick);
   const activePath = useStore(({ tabs, activeTabId }) => {
     const tab = tabs.find(({ id }) => id === activeTabId);
@@ -34,26 +48,60 @@ function ProjectFiles({ active, panelTabs }: { active: boolean; panelTabs: React
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [filteredCollapsed, setFilteredCollapsed] = useState<Set<string>>(new Set());
+  const loading = useRef(false);
+  const revealRow = useRef<HTMLButtonElement>(null);
   const query = filter.trim().toLowerCase();
 
-  const closeSearch = () => {
+  const closeSearch = useCallback(() => {
     setSearchOpen(false);
     setFilter('');
     setFilteredCollapsed(new Set());
-  };
+  }, []);
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
+    loading.current = true;
+    setError('');
     getWorktreeFiles()
       .then((files) => {
         if (cancelled) return;
+        loading.current = false;
         setPaths(files);
-        setError('');
       })
-      .catch((e: Error) => { if (!cancelled) setError(`파일 목록을 불러오지 못했습니다. ${e.message}`); });
+      .catch((e: Error) => {
+        if (cancelled) return;
+        loading.current = false;
+        setError(`파일 목록을 불러오지 못했습니다. ${e.message}`);
+      });
     return () => { cancelled = true; };
   }, [active, refreshTick]);
+
+  useEffect(() => {
+    if (!active || fileToReveal === null) return;
+    closeSearch();
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      for (let end = fileToReveal.indexOf('/'); end !== -1; end = fileToReveal.indexOf('/', end + 1)) {
+        next.add(fileToReveal.slice(0, end));
+      }
+      return next;
+    });
+  }, [active, closeSearch, fileToReveal]);
+
+  useEffect(() => {
+    if (!active || fileToReveal === null || query || loading.current) return;
+    const row = revealRow.current;
+    if (row) {
+      row.scrollIntoView({ block: 'nearest' });
+      row.focus({ preventScroll: true });
+    } else if (!error && (!paths || paths.includes(fileToReveal))) {
+      return;
+    } else if (!error) {
+      toast(`현재 워크트리의 파일 트리에서 찾을 수 없습니다. ${fileToReveal}`);
+    }
+    onRevealDone();
+  }, [active, error, expanded, fileToReveal, onRevealDone, paths, query, toast]);
 
   const tree = useMemo(() => {
     if (!paths) return null;
@@ -88,6 +136,7 @@ function ProjectFiles({ active, panelTabs }: { active: boolean; panelTabs: React
       {node.files.map(({ path }) => (
         <button
           key={path}
+          ref={path === fileToReveal ? revealRow : undefined}
           className="row file"
           aria-current={path === activePath || undefined}
           title={path}
