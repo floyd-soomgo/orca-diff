@@ -83,7 +83,7 @@ function DirChildren({ group, node, depth, collapsed, activeDiffPath, toggle, on
   );
 }
 
-export function ChangesTree({ panelTabs }: { panelTabs: ReactNode }) {
+export function ChangesTree({ panelTabs, onRevealFile }: { panelTabs: ReactNode; onRevealFile: (path: string) => void }) {
   const { selection, openDiff, openFile, refreshTick, toast, tabs, activeTabId } = useStore();
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
   const selectedSha = selection.mode === 'commits' && selection.shas.length === 1 ? selection.shas[0] : null;
@@ -106,6 +106,7 @@ export function ChangesTree({ panelTabs }: { panelTabs: ReactNode }) {
     useContextMenu.getState().open(e.clientX, e.clientY, [
       { label: 'diff 열기', onSelect: () => openDiff(source, c) },
       { label: '현재 워크트리 파일 열기', disabled: source.kind === 'unstaged' && c.status === 'D', onSelect: () => openFile(c.path) },
+      { label: '파일 트리에서 보기', onSelect: () => onRevealFile(c.path) },
       'separator',
       { label: '파일에 코멘트', onSelect: () => useFeedback.getState().openDialog({ kind: 'file', source, path: c.path }) },
       'separator',
