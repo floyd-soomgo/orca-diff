@@ -80,7 +80,8 @@ function attachEditorMenu(editor: monaco.editor.ICodeEditor, opts: EditorMenuOpt
     }
     if (opts.comments) {
       const { handle, side } = opts.comments;
-      items.push({ label: start === end ? `${start}행에 코멘트` : `선택한 ${start}-${end}행에 코멘트`, onSelect: () => handle.openComposer(side, start, end) });
+      const selectedCode = inSelection ? editor.getModel()?.getValueInRange(sel) : undefined;
+      items.push({ label: start === end ? `${start}행에 코멘트` : `선택한 ${start}-${end}행에 코멘트`, onSelect: () => handle.openComposer(side, start, end, selectedCode) });
     }
     if (opts.onFileComment) items.push({ label: '파일 전체에 코멘트', onSelect: opts.onFileComment });
     if (opts.comments || opts.onFileComment) items.push('separator');

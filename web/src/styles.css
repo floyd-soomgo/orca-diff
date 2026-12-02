@@ -232,6 +232,7 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .comment-input { display: block; width: 100%; flex: 1; min-height: 0; margin: 0; resize: none; font: 13px/19px -apple-system, BlinkMacSystemFont, sans-serif; }
 .dialog .comment-input { resize: vertical; }
 .comment-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; flex: none; }
+.comment-zone.composer .comment-actions { flex-wrap: wrap; }
 .comment-zone button { cursor: pointer; }
 .comment-actions .sent, .badge { color: var(--dim); font-size: 11px; border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; margin-left: 6px; }
 .badge.warn { color: var(--warn); border-color: var(--warn); }

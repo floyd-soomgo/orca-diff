@@ -14,7 +14,7 @@ function sourceLabel(source: Source): string {
   return source.from === source.to ? `커밋 ${short(source.from)}` : `커밋 ${short(source.from)}..${short(source.to)}`;
 }
 
-function fence(code: string, path: string): string {
+export function formatCodeBlock(code: string, path = ''): string {
   const ext = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : '';
   // 발췌 안의 가장 긴 백틱 연속보다 길게
   const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((m) => m.length));
@@ -29,7 +29,7 @@ function formatOne(c: ReviewComment, n: number): string {
     const range = t.startLine === t.endLine ? `${t.startLine}` : `${t.startLine}-${t.endLine}`;
     parts.push(`### ${n}. ${t.path}:${range} (${sourceLabel(t.source)})`);
     if (t.side === 'old') parts.push('(삭제된 코드)');
-    parts.push(fence(clean(t.excerpt), t.path));
+    parts.push(formatCodeBlock(clean(t.excerpt), t.path));
   } else if (t.kind === 'file') {
     parts.push(`### ${n}. ${t.path} (파일 전체, ${sourceLabel(t.source)})`);
   } else {
