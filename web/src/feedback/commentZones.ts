@@ -2,6 +2,8 @@ import type { Change, Source } from '../../../server/shared/types.ts';
 import { monaco } from '../monaco/setup.ts';
 import { sourceKey } from '../store.ts';
 import { relocate } from './anchor.ts';
+import { appendBlock } from './appendBlock.ts';
+import { formatCodeBlock } from './format.ts';
 import type { ReviewComment } from './model.ts';
 import { useFeedback } from './storage.ts';
 
@@ -41,11 +43,11 @@ function isolate(node: HTMLElement) {
   }
 }
 
-interface Composer { side: Side; startLine: number; endLine: number; editId?: string; body: string }
+interface Composer { side: Side; startLine: number; endLine: number; selectedCode?: string; editId?: string; body: string }
 
 // diff의 양쪽 에디터에 라인 코멘트를 그리고, 라인 번호 클릭/드래그로 새 코멘트를 받는다
 export interface CommentsHandle extends monaco.IDisposable {
-  openComposer(side: Side, startLine: number, endLine: number): void;
+  openComposer(side: Side, startLine: number, endLine: number, selectedCode?: string): void;
 }
 
 export function attachComments(ctx: Ctx): CommentsHandle {
@@ -108,6 +110,7 @@ export function attachComments(ctx: Ctx): CommentsHandle {
   };
 
   const composerNode = (cmp: Composer) => {
+    const excerpt = ctx.contents[cmp.side].split('\n').slice(cmp.startLine - 1, cmp.endLine).join('\n');
     const box = el('div', 'comment-zone composer');
     const range = cmp.startLine === cmp.endLine ? `${cmp.startLine}` : `${cmp.startLine}-${cmp.endLine}`;
     box.append(el('div', 'comment-label', `${cmp.side === 'old' ? '삭제된 코드' : ''} ${range}행 코멘트 (Cmd+Enter 저장, Esc 취소)`.trim()));
@@ -123,7 +126,6 @@ export function attachComments(ctx: Ctx): CommentsHandle {
       const { add, update } = useFeedback.getState();
       if (cmp.editId) update(cmp.editId, { body });
       else {
-        const excerpt = ctx.contents[cmp.side].split('\n').slice(cmp.startLine - 1, cmp.endLine).join('\n');
         add({ kind: 'line', source: ctx.source, path: ctx.change.path, side: cmp.side, startLine: cmp.startLine, endLine: cmp.endLine, excerpt }, body);
       }
       setComposer(null);
@@ -138,11 +140,20 @@ export function attachComments(ctx: Ctx): CommentsHandle {
       else if (e.key === 'Escape') cancel();
     });
     const actions = el('div', 'comment-actions');
+    const paste = el('button', 'align-left', '코드 붙여넣기');
+    paste.title = '선택한 코드를 입력 내용 뒤에 붙입니다';
+    paste.onclick = () => {
+      textarea.value = appendBlock(textarea.value, formatCodeBlock(cmp.selectedCode ?? excerpt));
+      cmp.body = textarea.value;
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      textarea.scrollTop = textarea.scrollHeight;
+    };
     const ok = el('button', 'primary', '저장');
     ok.onclick = save;
     const no = el('button', '', '취소');
     no.onclick = cancel;
-    actions.append(ok, no);
+    actions.append(paste, ok, no);
     box.append(textarea, actions);
     // view zone은 다음 렌더 프레임에 DOM에 붙으므로 붙은 뒤에 포커스한다
     const focusWhenAttached = (tries: number) => {
@@ -269,9 +280,9 @@ export function attachComments(ctx: Ctx): CommentsHandle {
 
 
   return {
-    openComposer(side, startLine, endLine) {
+    openComposer(side, startLine, endLine, selectedCode) {
       if (!sides.includes(side)) return;
-      setComposer({ side, startLine, endLine, body: '' });
+      setComposer({ side, startLine, endLine, selectedCode, body: '' });
       render();
     },
     dispose() {
