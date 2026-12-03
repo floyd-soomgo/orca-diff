@@ -23,9 +23,15 @@ export function TopBar({ leftPaneVisible, onToggleLeftPane, atBottom }: Props) {
         const saved = useStore.getState().branch;
         if (saved && (saved === (b.current ?? 'HEAD') || b.local.includes(saved) || b.remote.includes(saved))) {
           useStore.setState({ base: b.base });
-        } else {
-          setBranch(b.current ?? 'HEAD', b.base);
+          return;
         }
+        const requested = new URLSearchParams(location.search).get('branch');
+        if (requested !== null && (b.local.includes(requested) || b.remote.includes(requested))) {
+          setBranch(requested, b.base);
+          return;
+        }
+        if (requested !== null) toast(`브랜치를 찾을 수 없습니다: ${requested}`, 'error');
+        setBranch(b.current ?? 'HEAD', b.base);
       })
       .catch((e: Error) => toast(`브랜치 목록 실패: ${e.message}`, 'error'));
   }, [setBranch, toast]);
