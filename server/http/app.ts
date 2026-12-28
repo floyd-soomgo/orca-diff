@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { assertInside, BadRequest, listChanges, readFilePair, readPatch } from '../git/changes.ts';
+import { readLineBlame } from '../git/blame.ts';
 import { listBranches, listCommits, listWorktrees, resolveBaseRef } from '../git/history.ts';
 import { git, GitError } from '../git/run.ts';
 import { searchCode } from '../search.ts';
@@ -103,6 +104,16 @@ const coreRoutes: Routes = {
   },
   'GET /api/changes': ({ wt, query }) => listChanges(wt, parseSource(query.get('source'))),
   'GET /api/file-pair': ({ wt, query }) => readFilePair(wt, parseSource(query.get('source')), parseChange(query, wt)),
+  'GET /api/line-blame': ({ wt, query }) => {
+    const path = query.get('path');
+    const line = Number(query.get('line'));
+    if (!path || !Number.isSafeInteger(line) || line < 1) throw new BadRequest('파일 경로와 줄 번호가 필요합니다');
+    const source = query.get('source');
+    if (source === null) return readLineBlame(wt, { path, line });
+    const side = query.get('side');
+    if (side !== 'old' && side !== 'new') throw new BadRequest('diff에서 조회할 쪽을 지정해야 합니다');
+    return readLineBlame(wt, { path, line, diff: { source: parseSource(source), side } });
+  },
   'GET /api/patch': ({ wt, query }) => readPatch(wt, parseSource(query.get('source')), parseChange(query, wt)),
   'POST /api/definition': ({ wt, body }) => definition(wt, parseNavQuery(body)),
   'POST /api/references': ({ wt, body }) => references(wt, parseNavQuery(body)),

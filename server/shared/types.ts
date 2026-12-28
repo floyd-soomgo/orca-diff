@@ -22,6 +22,18 @@ export interface Commit {
   time: number; // epoch sec
 }
 
+export interface LineBlameTarget {
+  path: string;
+  line: number;
+  diff?: { source: Source; side: 'old' | 'new' };
+}
+
+export interface LineBlame {
+  uncommitted: boolean;
+  commits: Omit<Commit, 'body' | 'email'>[];
+  truncated: boolean;
+}
+
 export interface FilePair {
   image?: boolean;
   original: string;

@@ -21,7 +21,7 @@ export function assertInside(wt: string, rel: string): string {
   return abs;
 }
 
-async function parentOf(wt: string, sha: string): Promise<string> {
+export async function parentOf(wt: string, sha: string): Promise<string> {
   const parent = await gitOrNull(wt, ['rev-parse', '--verify', '--quiet', `${sha}^`]);
   return parent?.trim() || EMPTY_TREE;
 }

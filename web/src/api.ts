@@ -1,4 +1,4 @@
-import type { Change, Commit, FilePair, Location, Source, Terminal } from '../../server/shared/types.ts';
+import type { Change, Commit, FilePair, LineBlame, LineBlameTarget, Location, Source, Terminal } from '../../server/shared/types.ts';
 import type { ReviewComment } from './feedback/model.ts';
 
 const params = new URLSearchParams(location.search);
@@ -34,6 +34,10 @@ export const getCommits = (q: { ref: string; base: string | null; skip: number; 
     ...(q.base ? { base: q.base } : {}),
   });
 export const getChanges = (source: Source) => request<Change[]>('GET', '/api/changes', { source: JSON.stringify(source) });
+export const getLineBlame = ({ path, line, diff }: LineBlameTarget) =>
+  request<LineBlame>('GET', '/api/line-blame', {
+    path, line: String(line), ...(diff ? { source: JSON.stringify(diff.source), side: diff.side } : {}),
+  });
 export const getFilePair = (source: Source, change: Change) =>
   request<FilePair>('GET', '/api/file-pair', {
     source: JSON.stringify(source),

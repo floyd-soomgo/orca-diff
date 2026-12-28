@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { type DiffAttachContext, DiffTab } from './diff/DiffTab.tsx';
 import { FileTab } from './diff/FileTab.tsx';
+import { LineBlameDialog, openLineBlame } from './diff/LineBlameDialog.tsx';
 import { BottomPanel } from './layout/BottomPanel.tsx';
 import { ChangesAndFiles } from './layout/ChangesAndFiles.tsx';
 import { CommitList } from './layout/CommitList.tsx';
@@ -20,13 +21,14 @@ import { UsagesPopup } from './nav/UsagesPopup.tsx';
 import { attachNavigation, type NavHandle, useGlobalNavKeys, useWarmOnFocus } from './nav/useNavigation.ts';
 import { monaco } from './monaco/setup.ts';
 import { getPref, setPref } from './prefs.ts';
-import type { Source } from '../../server/shared/types.ts';
+import type { LineBlameTarget, Source } from '../../server/shared/types.ts';
 import { type Tab, useStore } from './store.ts';
 
 interface EditorMenuOptions {
   path: string;
   nav?: NavHandle;
   comments?: { handle: CommentsHandle; side: 'old' | 'new' };
+  blameDiff?: LineBlameTarget['diff'];
   onFileComment?: () => void;
 }
 
@@ -86,6 +88,7 @@ function attachEditorMenu(editor: monaco.editor.ICodeEditor, opts: EditorMenuOpt
     if (opts.onFileComment) items.push({ label: '파일 전체에 코멘트', onSelect: opts.onFileComment });
     if (opts.comments || opts.onFileComment) items.push('separator');
     items.push(
+      { label: 'Git Blame 보기', onSelect: () => openLineBlame({ path: opts.path, line: pos.lineNumber, diff: opts.blameDiff }) },
       { label: '경로:줄 복사', onSelect: () => copyText(`${opts.path}:${range}`, '경로') },
       { label: '경로 복사', onSelect: () => copyText(opts.path, '경로') },
     );
@@ -127,6 +130,7 @@ function attachDiff(ctx: DiffAttachContext): monaco.IDisposable {
       path: side === 'old' ? (ctx.change.oldPath ?? ctx.change.path) : ctx.change.path,
       nav: side === 'new' ? nav : undefined,
       comments: { handle: comments, side },
+      blameDiff: { source: ctx.source, side },
       onFileComment,
     }),
   );
@@ -292,6 +296,7 @@ export function App() {
       <NavLoadingIndicator />
       <CommentDialog />
       <ContextMenu />
+      <LineBlameDialog />
       <Tooltip />
       <Toasts />
     </div>
