@@ -21,16 +21,20 @@ export function assertInside(wt: string, rel: string): string {
   return abs;
 }
 
-export async function parentOf(wt: string, sha: string): Promise<string> {
+async function parentOf(wt: string, sha: string): Promise<string> {
   const parent = await gitOrNull(wt, ['rev-parse', '--verify', '--quiet', `${sha}^`]);
   return parent?.trim() || EMPTY_TREE;
+}
+
+export function originalCommit(wt: string, source: Extract<Source, { kind: 'commits' }>): string | Promise<string> {
+  return source.compareSnapshots ? source.from : parentOf(wt, source.from);
 }
 
 // diff 계열 명령에 넘길 범위 인자
 async function diffArgs(wt: string, source: Source): Promise<string[]> {
   if (source.kind === 'unstaged') return [];
   if (source.kind === 'staged') return ['--cached'];
-  return [await parentOf(wt, source.from), source.to];
+  return [await originalCommit(wt, source), source.to];
 }
 
 function parseNameStatus(out: string): Omit<Change, 'binary'>[] {
@@ -157,7 +161,7 @@ export async function readFilePair(wt: string, source: Source, change: Change): 
     };
     const oldPath = change.oldPath ?? change.path;
     const original = change.status === 'A' ? undefined : await read(source.kind === 'commits'
-      ? `${await parentOf(wt, source.from)}:${oldPath}` : source.kind === 'staged' ? `HEAD:${oldPath}` : `:${oldPath}`);
+      ? `${await originalCommit(wt, source)}:${oldPath}` : source.kind === 'staged' ? `HEAD:${oldPath}` : `:${oldPath}`);
     const modified = change.status === 'D' ? undefined : await read(source.kind === 'unstaged'
       ? null : source.kind === 'staged' ? `:${change.path}` : `${source.to}:${change.path}`);
     const url = (bytes: Buffer | null | undefined) => bytes ? `data:${mime};base64,${bytes.toString('base64')}` : '';
@@ -177,10 +181,13 @@ export async function readFilePair(wt: string, source: Source, change: Change): 
     if (hasOriginal) original = await readBlob(wt, `HEAD:${oldPath}`);
     if (hasModified) modified = await readBlob(wt, `:${change.path}`);
   } else {
-    if (hasOriginal) original = await readBlob(wt, `${await parentOf(wt, source.from)}:${oldPath}`);
+    if (hasOriginal) original = await readBlob(wt, `${await originalCommit(wt, source)}:${oldPath}`);
     if (hasModified) modified = await readBlob(wt, `${source.to}:${change.path}`);
   }
 
+  if (source.kind === 'commits' && source.compareSnapshots && (original.includes('\0') || modified.includes('\0'))) {
+    return { original: '', modified: '', tooLarge: false, binary: true };
+  }
   if (Buffer.byteLength(original) > MAX_BYTES || Buffer.byteLength(modified) > MAX_BYTES) {
     return { original: '', modified: '', tooLarge: true, binary: false };
   }
@@ -192,7 +199,10 @@ const MAX_PATCH_BYTES = 2 * 1024 * 1024;
 // 1 MiB를 넘는 파일은 양쪽 전체 대신 변경된 부분(git diff 패치)만 보여준다
 export async function readPatch(wt: string, source: Source, change: Change): Promise<{ patch: string; truncated: boolean }> {
   const paths = change.oldPath ? [change.oldPath, change.path] : [change.path];
-  const out = await git(wt, ['diff', '--no-color', '--no-ext-diff', '-M', ...(await diffArgs(wt, source)), '--', ...paths]);
+  const args = source.kind === 'commits' && source.compareSnapshots
+    ? [`${source.from}:${change.oldPath ?? change.path}`, `${source.to}:${change.path}`]
+    : ['-M', ...(await diffArgs(wt, source)), '--', ...paths];
+  const out = await git(wt, ['diff', '--no-color', '--no-ext-diff', ...args]);
   if (Buffer.byteLength(out) <= MAX_PATCH_BYTES) return { patch: out, truncated: false };
   return { patch: Buffer.from(out).subarray(0, MAX_PATCH_BYTES).toString('utf8'), truncated: true };
 }

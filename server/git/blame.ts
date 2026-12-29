@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { diffLines } from 'diff';
 import type { LineBlame, LineBlameTarget } from '../shared/types.ts';
-import { assertInside, BadRequest, listChanges, parentOf } from './changes.ts';
+import { assertInside, BadRequest, listChanges, originalCommit } from './changes.ts';
 import { git, gitOrNull } from './run.ts';
 
 const MAX_COMMITS = 40;
@@ -42,7 +42,7 @@ export async function readLineBlame(wt: string, { path, line, diff }: LineBlameT
   let end = line;
   let uncommitted = false;
   if (diff?.source.kind === 'commits') {
-    ref = diff.side === 'old' ? await parentOf(wt, diff.source.from) : diff.source.to;
+    ref = diff.side === 'old' ? await originalCommit(wt, diff.source) : diff.source.to;
   } else if (!(diff?.source.kind === 'staged' && diff.side === 'old')) {
     const inIndex = diff && (diff.source.kind === 'staged' || diff.side === 'old');
     const contents = inIndex ? await git(wt, ['cat-file', 'blob', `:${path}`]) : await readFile(absolutePath, 'utf8');

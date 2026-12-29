@@ -266,8 +266,10 @@ button.primary:hover { background: var(--primary-hover); }
 .git-history-list { max-height: 50vh; overflow: auto; margin: 8px 0; }
 .git-history-list ol { list-style: none; margin: 0; padding: 0; }
 .git-history-list li { padding: 8px 0; border-bottom: 1px solid var(--border); }
-.file-history-list li { padding: 0; }
-.file-history-list li > button, .file-history-list li > div { padding: 8px; }
+.file-history-list li { padding: 0; display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; }
+.file-history-list input[type='checkbox'] { justify-self: center; margin: 0; }
+.file-history-list li:has(input:checked) { background: var(--selected); }
+.file-history-list li > button, .file-history-list li > div { grid-column: 2; padding: 8px; }
 .file-history-list li > button { width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; color: inherit; }
 .file-history-list li > button:hover { background: var(--hover); }
 .file-history-list .git-history-path { display: block; }

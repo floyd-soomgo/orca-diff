@@ -20,6 +20,8 @@ export function FileHistoryDialog() {
   const target = useHistoryTarget((state) => state.target);
   const dialog = useRef<HTMLDialogElement>(null);
   const openFile = useStore((state) => state.openFile);
+  const openDiff = useStore((state) => state.openDiff);
+  const [selectedShaList, setSelectedShaList] = useState<string[]>([]);
   const [result, setResult] = useState<{ target: Target; entries: FileHistoryEntry[] } | { target: Target; error: string }>();
 
   useEffect(() => {
@@ -34,12 +36,19 @@ export function FileHistoryDialog() {
 
   if (!target) return null;
   const current = result?.target === target ? result : undefined;
+  const selectedEntryList = current && 'entries' in current
+    ? current.entries.filter((entry) => selectedShaList.includes(entry.sha))
+    : [];
+  const canCompare = selectedEntryList.length === 2;
   return (
     <dialog
       className="git-history-dialog"
       ref={dialog}
       aria-labelledby="file-history-title"
-      onClose={() => useHistoryTarget.setState({ target: null })}
+      onClose={() => {
+        setSelectedShaList([]);
+        useHistoryTarget.setState({ target: null });
+      }}
     >
       <h2 id="file-history-title">파일 이력</h2>
       <div className="git-history-path">{target.path}</div>
@@ -58,6 +67,18 @@ export function FileHistoryDialog() {
               );
               return (
                 <li key={sha}>
+                  {!deleted && (
+                    <input
+                      type="checkbox"
+                      aria-label={`비교할 커밋 ${sha.slice(0, 7)}`}
+                      checked={selectedShaList.includes(sha)}
+                      disabled={canCompare && !selectedShaList.includes(sha)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setSelectedShaList((ids) => checked ? [...ids, sha] : ids.filter((id) => id !== sha));
+                      }}
+                    />
+                  )}
                   {deleted ? <div>{details}<small className="git-history-path">이 커밋에서 파일 삭제</small></div> : (
                     <button onClick={() => {
                       openFile(path, undefined, sha);
@@ -70,7 +91,18 @@ export function FileHistoryDialog() {
           </ol>
         </div>
       )}
-      <form method="dialog" className="comment-actions"><button autoFocus>닫기</button></form>
+      <form method="dialog" className="comment-actions">
+        <button type="button" className="primary" disabled={!canCompare} onClick={() => {
+          const [newer, older] = selectedEntryList;
+          const source: Source = { kind: 'commits', from: older.sha, to: newer.sha, compareSnapshots: true };
+          const change: Change = older.path === newer.path
+            ? { path: newer.path, status: 'M', binary: false }
+            : { path: newer.path, oldPath: older.path, status: 'R', binary: false };
+          openDiff(source, change);
+          dialog.current?.close();
+        }}>선택한 커밋 비교 ({selectedShaList.length}/2)</button>
+        <button autoFocus>닫기</button>
+      </form>
     </dialog>
   );
 }

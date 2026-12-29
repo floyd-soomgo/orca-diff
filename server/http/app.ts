@@ -45,7 +45,7 @@ export function parseSource(raw: string | null): Source {
   const s = v as Record<string, unknown> | null;
   if (s?.kind === 'unstaged' || s?.kind === 'staged') return { kind: s.kind };
   if (s?.kind === 'commits' && typeof s.from === 'string' && typeof s.to === 'string' && isRev(s.from) && isRev(s.to)) {
-    return { kind: 'commits', from: s.from, to: s.to };
+    return { kind: 'commits', from: s.from, to: s.to, ...(s.compareSnapshots === true ? { compareSnapshots: true } : {}) };
   }
   throw new BadRequest('잘못된 source입니다');
 }

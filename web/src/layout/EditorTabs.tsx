@@ -14,6 +14,7 @@ export function tabTitle(tab: Tab): string {
 // 같은 이름의 diff 탭을 구분하는 짧은 기준
 function sourceTag(s: Source): string {
   if (s.kind !== 'commits') return s.kind;
+  if (s.compareSnapshots) return `${s.from.slice(0, 7)} → ${s.to.slice(0, 7)}`;
   return s.from === s.to ? s.to.slice(0, 7) : `${s.from.slice(0, 7)}..${s.to.slice(0, 7)}`;
 }
 
@@ -35,7 +36,9 @@ export function useSourceDescription(s: Source | null): string {
     let active = true;
     const shas = s.from === s.to ? [s.to] : [s.from, s.to];
     Promise.all(shas.map(subjectOf)).then(([first, last]) => {
-      if (active) setText(last === undefined ? `커밋: ${first}` : `커밋 범위: ${first} … ${last}`);
+      if (!active) return;
+      if (s.compareSnapshots) setText(`${first} → ${last}`);
+      else setText(last === undefined ? `커밋: ${first}` : `커밋 범위: ${first} … ${last}`);
     });
     return () => { active = false; };
     // source 객체는 렌더마다 새로 만들어질 수 있어 내용(key)으로 비교한다
@@ -50,7 +53,9 @@ function TabLabel({ tab, showTag }: { tab: Tab; showTag: boolean }) {
     <span className="tab-label" title={desc ? `${path}\n${desc}` : path}>
       {tab.kind === 'diff' ? '◐ ' : ''}
       {tabTitle(tab)}
-      {showTag && tab.kind === 'diff' && <span className="tab-tag">{sourceTag(tab.source)}</span>}
+      {tab.kind === 'diff' && (showTag || (tab.source.kind === 'commits' && tab.source.compareSnapshots)) && (
+        <span className="tab-tag">{sourceTag(tab.source)}</span>
+      )}
       {tab.kind === 'file' && tab.sha && <span className="tab-tag" title={tab.sha}>{tab.sha.slice(0, 7)}</span>}
     </span>
   );

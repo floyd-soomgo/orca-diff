@@ -1,6 +1,8 @@
 import { rm } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { listFileHistory, readFileSnapshot } from '../server/git/changes.ts';
+import { readLineBlame } from '../server/git/blame.ts';
+import { listFileHistory, readFilePair, readFileSnapshot, readPatch } from '../server/git/changes.ts';
+import type { Change, Source } from '../server/shared/types.ts';
 import { gitFixture } from './helpers/gitFixture.ts';
 
 test('이름이 바뀐 파일의 각 커밋에서 당시 경로와 내용을 읽는다', async () => {
@@ -27,6 +29,30 @@ test('이름이 바뀐 파일의 각 커밋에서 당시 경로와 내용을 읽
     expect(await readFileSnapshot(repo.dir, oldPath, originalSha)).toBe(original);
     expect(await readFileSnapshot(repo.dir, path, modifiedSha)).toBe(modified);
     await expect(readFileSnapshot(repo.dir, path, deletedSha)).rejects.toThrow('이 커밋에 파일이 없습니다');
+  } finally {
+    await rm(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test('이름 변경 전후에 선택한 커밋으로 코드와 줄 이력을 비교한다', async () => {
+  const repo = await gitFixture();
+  try {
+    const oldPath = '이전 이름.ts';
+    const path = '새 이름.ts';
+    const original = 'export const value = 1;\n';
+    const modified = 'export const value = 2;\n';
+    await repo.commit({ [oldPath]: 'export const value = 0;\n' }, '파일 작성');
+    const from = await repo.commit({ [oldPath]: original }, '값 수정');
+    await repo.commit({ [oldPath]: null, [path]: original }, '이름 변경');
+    const to = await repo.commit({ [path]: modified }, '값 다시 수정');
+    const source: Source = { kind: 'commits', from, to, compareSnapshots: true };
+    const change: Change = { path, oldPath, status: 'R', binary: false };
+
+    expect(await readFilePair(repo.dir, source, change)).toMatchObject({ original, modified });
+    const { patch } = await readPatch(repo.dir, source, change);
+    expect(patch).toContain('-' + original + '+' + modified);
+    const blame = await readLineBlame(repo.dir, { path: oldPath, line: 1, diff: { source, side: 'old' } });
+    expect(blame.commits[0].sha).toBe(from);
   } finally {
     await rm(repo.dir, { recursive: true, force: true });
   }

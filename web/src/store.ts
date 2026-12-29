@@ -10,7 +10,7 @@ export type BottomPanel = 'usages' | 'search' | 'feedback' | null;
 export interface NavEntry { path: string; line: number; column: number; tabId?: string | null }
 export interface Toast { id: number; message: string; tone: 'info' | 'error' }
 
-export const sourceKey = (s: Source) => (s.kind === 'commits' ? `commits:${s.from}..${s.to}` : s.kind);
+export const sourceKey = (s: Source) => (s.kind === 'commits' ? `${s.compareSnapshots ? 'snapshots' : 'commits'}:${s.from}..${s.to}` : s.kind);
 export const diffTabId = (source: Source, change: Change) => `diff:${sourceKey(source)}:${change.path}`;
 
 interface State {

@@ -109,7 +109,8 @@ const sourceLabel = (s: Source) =>
 
 // diff에서는 수정본(오른쪽)에서만 탐색한다. 워킹트리 unstaged가 아니면 diff에 보이는 내용 기준으로 질의한다.
 function attachDiff(ctx: DiffAttachContext): monaco.IDisposable {
-  const comments = attachComments({
+  const compareSnapshots = ctx.source.kind === 'commits' && ctx.source.compareSnapshots;
+  const comments = compareSnapshots ? undefined : attachComments({
     source: ctx.source,
     change: ctx.change,
     editors: { old: ctx.editors.original, new: ctx.editors.modified },
@@ -124,20 +125,21 @@ function attachDiff(ctx: DiffAttachContext): monaco.IDisposable {
         contentOverride: () => override,
         origin: { source: ctx.source, change: ctx.change, label: sourceLabel(ctx.source) },
       });
-  const onFileComment = () => useFeedback.getState().openDialog({ kind: 'file', source: ctx.source, path: ctx.change.path });
+  const onFileComment = compareSnapshots ? undefined : () =>
+    useFeedback.getState().openDialog({ kind: 'file', source: ctx.source, path: ctx.change.path });
   const sides = ctx.single ? [ctx.single] : (['old', 'new'] as const);
   const menus = sides.map((side) =>
     attachEditorMenu(side === 'new' ? ctx.editors.modified : ctx.editors.original, {
       path: side === 'old' ? (ctx.change.oldPath ?? ctx.change.path) : ctx.change.path,
       nav: side === 'new' ? nav : undefined,
-      comments: { handle: comments, side },
+      comments: comments && { handle: comments, side },
       blameDiff: { source: ctx.source, side },
       onFileComment,
     }),
   );
   return {
     dispose() {
-      comments.dispose();
+      comments?.dispose();
       nav?.dispose();
       menus.forEach((m) => m.dispose());
     },
@@ -146,6 +148,7 @@ function attachDiff(ctx: DiffAttachContext): monaco.IDisposable {
 
 function fileCommentButton(tab: Tab) {
   if (tab.kind !== 'diff') return null;
+  if (tab.source.kind === 'commits' && tab.source.compareSnapshots) return null;
   return (
     <button
       className="close"

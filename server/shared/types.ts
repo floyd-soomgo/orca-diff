@@ -2,7 +2,7 @@
 export type Source =
   | { kind: 'unstaged' }
   | { kind: 'staged' }
-  | { kind: 'commits'; from: string; to: string }; // 단일 커밋이면 from === to
+  | { kind: 'commits'; from: string; to: string; compareSnapshots?: true }; // 단일 커밋이면 from === to
 
 export type ChangeStatus = 'A' | 'M' | 'D' | 'R';
 
