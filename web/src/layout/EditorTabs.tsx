@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Source } from '../../../server/shared/types.ts';
 import { getCommits } from '../api.ts';
 import { useContextMenu } from '../contextMenu.tsx';
+import { openChangeHistory, openFileHistory } from '../diff/FileHistoryDialog.tsx';
 import { type Tab, useStore } from '../store.ts';
 
 const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1);
@@ -50,6 +51,7 @@ function TabLabel({ tab, showTag }: { tab: Tab; showTag: boolean }) {
       {tab.kind === 'diff' ? '◐ ' : ''}
       {tabTitle(tab)}
       {showTag && tab.kind === 'diff' && <span className="tab-tag">{sourceTag(tab.source)}</span>}
+      {tab.kind === 'file' && tab.sha && <span className="tab-tag" title={tab.sha}>{tab.sha.slice(0, 7)}</span>}
     </span>
   );
 }
@@ -78,6 +80,7 @@ export function EditorTabs({ renderTab, tabActions, emptyMessage, onRevealFile }
     const path = tab.kind === 'diff' ? tab.change.path : tab.path;
     useContextMenu.getState().open(e.clientX, e.clientY, [
       { label: '파일 트리에서 보기', onSelect: () => onRevealFile(path) },
+      { label: '파일 이력 보기', onSelect: () => tab.kind === 'diff' ? openChangeHistory(tab.source, tab.change) : openFileHistory(tab.path, tab.sha) },
       'separator',
       { label: '이 탭 닫기', onSelect: () => closeTab(tab.id) },
       { label: '다른 탭 모두 닫기', disabled: tabs.length < 2, onSelect: () => closeOthers(tab.id) },

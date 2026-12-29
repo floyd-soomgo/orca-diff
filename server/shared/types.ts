@@ -34,6 +34,11 @@ export interface LineBlame {
   truncated: boolean;
 }
 
+export interface FileHistoryEntry extends Omit<Commit, 'body' | 'email'> {
+  path: string;
+  deleted: boolean;
+}
+
 export interface FilePair {
   image?: boolean;
   original: string;

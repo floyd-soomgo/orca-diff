@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { type DiffAttachContext, DiffTab } from './diff/DiffTab.tsx';
 import { FileTab } from './diff/FileTab.tsx';
+import { FileHistoryDialog } from './diff/FileHistoryDialog.tsx';
 import { LineBlameDialog, openLineBlame } from './diff/LineBlameDialog.tsx';
 import { BottomPanel } from './layout/BottomPanel.tsx';
 import { ChangesAndFiles } from './layout/ChangesAndFiles.tsx';
@@ -159,7 +160,8 @@ function fileCommentButton(tab: Tab) {
   );
 }
 
-function attachFile(editor: monaco.editor.ICodeEditor, path: string): monaco.IDisposable {
+function attachFile(editor: monaco.editor.ICodeEditor, path: string, sha?: string): monaco.IDisposable {
+  if (sha) return attachEditorMenu(editor, { path, blameDiff: { source: { kind: 'commits', from: sha, to: sha }, side: 'new' } });
   const nav = attachNavigation(editor, { path, contentOverride: () => undefined });
   const menu = attachEditorMenu(editor, { path, nav });
   return {
@@ -174,7 +176,7 @@ function renderTab(tab: Tab) {
   return tab.kind === 'diff' ? (
     <DiffTab source={tab.source} change={tab.change} reveal={tab.reveal} attach={attachDiff} />
   ) : (
-    <FileTab path={tab.path} reveal={tab.reveal} attach={attachFile} />
+    <FileTab id={tab.id} path={tab.path} sha={tab.sha} reveal={tab.reveal} attach={attachFile} />
   );
 }
 
@@ -297,6 +299,7 @@ export function App() {
       <CommentDialog />
       <ContextMenu />
       <LineBlameDialog />
+      <FileHistoryDialog />
       <Tooltip />
       <Toasts />
     </div>

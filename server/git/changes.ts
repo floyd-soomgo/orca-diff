@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, normalize, sep } from 'node:path';
-import type { Change, ChangeStatus, FilePair, Source } from '../shared/types.ts';
+import type { Change, ChangeStatus, FileHistoryEntry, FilePair, Source } from '../shared/types.ts';
 import { git, gitBytes, gitOrNull } from './run.ts';
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -103,6 +103,41 @@ export async function listChanges(wt: string, source: Source): Promise<Change[]>
 
 async function readBlob(wt: string, spec: string): Promise<string> {
   return (await gitOrNull(wt, ['cat-file', 'blob', spec])) ?? '';
+}
+
+export async function listFileHistory(wt: string, path: string, ref: string): Promise<FileHistoryEntry[]> {
+  if (!path) throw new BadRequest('파일 경로가 필요합니다');
+  assertInside(wt, path);
+  if (ref === 'HEAD' && await gitOrNull(wt, ['rev-parse', '--verify', '--quiet', 'HEAD']) === null) return [];
+  const log = await git(wt, [
+    '--literal-pathspecs', 'log', '--follow', '-M', '-z', '--name-status',
+    '--format=%H%x00%an%x00%at%x00%s', '--end-of-options', ref, '--', path,
+  ]);
+  const fields = log.split('\0');
+  const entryList: FileHistoryEntry[] = [];
+  for (let i = 0; i < fields.length - 1;) {
+    const [sha, author, time, subject] = fields.slice(i, i + 4);
+    i += 4;
+    // --follow는 한 경로를 추적하며 이름 변경 레코드에는 이전 경로와 새 경로가 차례로 들어갑니다.
+    if (!fields[i].startsWith('\n')) continue;
+    const status = fields[i++].trim()[0];
+    if (status === 'R' || status === 'C') i++;
+    entryList.push({ sha, author, time: Number(time), subject, path: fields[i++], deleted: status === 'D' });
+  }
+  return entryList;
+}
+
+export async function readFileSnapshot(wt: string, path: string, sha: string): Promise<string> {
+  if (!path) throw new BadRequest('파일 경로가 필요합니다');
+  assertInside(wt, path);
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) throw new BadRequest('잘못된 커밋 해시입니다');
+  const spec = `${sha}:${path}`;
+  const size = await gitOrNull(wt, ['cat-file', '-s', spec]);
+  if (size === null) throw new BadRequest('이 커밋에 파일이 없습니다');
+  if (Number(size) > MAX_BYTES) throw new BadRequest('1 MiB를 넘는 파일은 표시할 수 없습니다');
+  const bytes = await gitBytes(wt, ['cat-file', 'blob', spec]);
+  if (looksBinary(bytes)) throw new BadRequest('바이너리 파일은 코드로 표시할 수 없습니다');
+  return bytes.toString('utf8');
 }
 
 export async function readFilePair(wt: string, source: Source, change: Change): Promise<FilePair> {

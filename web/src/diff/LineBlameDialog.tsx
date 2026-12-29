@@ -28,17 +28,17 @@ export function LineBlameDialog() {
   const current = result?.target === target ? result : undefined;
   return (
     <dialog
-      className="line-blame-dialog"
+      className="git-history-dialog"
       ref={dialog}
       aria-labelledby="line-blame-title"
       onClose={() => useBlameTarget.setState({ target: null })}
     >
       <h2 id="line-blame-title">Git Blame</h2>
-      <div className="line-blame-path">{target.path}:{target.line}</div>
+      <div className="git-history-path">{target.path}:{target.line}</div>
       {!current ? <p role="status">줄 이력을 불러오는 중…</p> : 'error' in current ? (
         <p role="alert">{current.error}</p>
       ) : (
-        <div className="line-blame-history">
+        <div className="git-history-list">
           {current.data.uncommitted && <p>커밋되지 않은 변경</p>}
           {current.data.commits.length === 0 ? <p>이전 커밋이 없습니다.</p> : (
             <ol>

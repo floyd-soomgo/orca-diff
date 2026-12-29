@@ -4,7 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { assertInside, BadRequest, listChanges, readFilePair, readPatch } from '../git/changes.ts';
+import { assertInside, BadRequest, listChanges, listFileHistory, readFilePair, readFileSnapshot, readPatch } from '../git/changes.ts';
 import { readLineBlame } from '../git/blame.ts';
 import { listBranches, listCommits, listWorktrees, resolveBaseRef } from '../git/history.ts';
 import { git, GitError } from '../git/run.ts';
@@ -104,6 +104,8 @@ const coreRoutes: Routes = {
   },
   'GET /api/changes': ({ wt, query }) => listChanges(wt, parseSource(query.get('source'))),
   'GET /api/file-pair': ({ wt, query }) => readFilePair(wt, parseSource(query.get('source')), parseChange(query, wt)),
+  'GET /api/file-history': ({ wt, query }) =>
+    listFileHistory(wt, query.get('path') ?? '', requireRev(query.get('ref') ?? 'HEAD', 'ref')),
   'GET /api/line-blame': ({ wt, query }) => {
     const path = query.get('path');
     const line = Number(query.get('line'));
@@ -133,7 +135,12 @@ const coreRoutes: Routes = {
       wholeWord: query.get('word') === '1',
     });
   },
-  'GET /api/file': async ({ wt, query }) => ({ content: await readFile(assertInside(wt, query.get('path') ?? ''), 'utf8') }),
+  'GET /api/file': async ({ wt, query }) => {
+    const path = query.get('path') ?? '';
+    const sha = query.get('sha');
+    const content = sha === null ? await readFile(assertInside(wt, path), 'utf8') : await readFileSnapshot(wt, path, sha);
+    return { content };
+  },
   // shortcut: macOS Finder(`open -R`)만 지원한다. 다른 OS에서 쓰게 되면 그 OS의 파일 관리자 명령을 추가한다.
   'POST /api/reveal': async ({ wt, body }) => {
     const { path } = (body ?? {}) as { path?: unknown };
