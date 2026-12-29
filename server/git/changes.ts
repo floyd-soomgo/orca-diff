@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, join, normalize, sep } from 'node:path';
-import type { Change, ChangeStatus, FileHistoryEntry, FilePair, Source } from '../shared/types.ts';
+import type { Change, ChangeStatus, FileHistoryPage, FilePair, Source } from '../shared/types.ts';
 import { git, gitBytes, gitOrNull } from './run.ts';
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
@@ -109,26 +109,37 @@ async function readBlob(wt: string, spec: string): Promise<string> {
   return (await gitOrNull(wt, ['cat-file', 'blob', spec])) ?? '';
 }
 
-export async function listFileHistory(wt: string, path: string, ref: string): Promise<FileHistoryEntry[]> {
+const FILE_HISTORY_PAGE_SIZE = 20;
+
+export async function listFileHistory(wt: string, path: string, ref: string, offset = 0): Promise<FileHistoryPage> {
   if (!path) throw new BadRequest('파일 경로가 필요합니다');
   assertInside(wt, path);
-  if (ref === 'HEAD' && await gitOrNull(wt, ['rev-parse', '--verify', '--quiet', 'HEAD']) === null) return [];
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(offset + FILE_HISTORY_PAGE_SIZE + 1)) {
+    throw new BadRequest('잘못된 파일 이력 위치입니다');
+  }
+  const commit = ref === 'HEAD' ? (await gitOrNull(wt, ['rev-parse', '--verify', '--quiet', 'HEAD']))?.trim() : ref;
+  if (!commit) return { entries: [], next: null };
+  const end = offset + FILE_HISTORY_PAGE_SIZE;
+  // --skip은 --follow의 이름 변경 추적을 건너뛸 수 있으므로 같은 커밋부터 읽고 필요한 구간을 반환합니다.
   const log = await git(wt, [
     '--literal-pathspecs', 'log', '--follow', '-M', '-z', '--name-status',
-    '--format=%H%x00%an%x00%at%x00%s', '--end-of-options', ref, '--', path,
+    `--max-count=${end + 1}`, '--format=%H%x00%an%x00%at%x00%s', '--end-of-options', commit, '--', path,
   ]);
   const fields = log.split('\0');
-  const entryList: FileHistoryEntry[] = [];
+  const entries: FileHistoryPage['entries'] = [];
+  let count = 0;
   for (let i = 0; i < fields.length - 1;) {
+    const index = count++;
     const [sha, author, time, subject] = fields.slice(i, i + 4);
     i += 4;
     // --follow는 한 경로를 추적하며 이름 변경 레코드에는 이전 경로와 새 경로가 차례로 들어갑니다.
     if (!fields[i].startsWith('\n')) continue;
     const status = fields[i++].trim()[0];
     if (status === 'R' || status === 'C') i++;
-    entryList.push({ sha, author, time: Number(time), subject, path: fields[i++], deleted: status === 'D' });
+    const historyPath = fields[i++];
+    if (index >= offset && index < end) entries.push({ sha, author, time: Number(time), subject, path: historyPath, deleted: status === 'D' });
   }
-  return entryList;
+  return { entries, next: count > end ? { ref: commit, offset: end } : null };
 }
 
 export async function readFileSnapshot(wt: string, path: string, sha: string): Promise<string> {

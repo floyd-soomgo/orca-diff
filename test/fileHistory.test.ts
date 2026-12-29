@@ -17,7 +17,7 @@ test('이름이 바뀐 파일의 각 커밋에서 당시 경로와 내용을 읽
     const modifiedSha = await repo.commit({ [path]: modified }, '파일 수정');
     const deletedSha = await repo.commit({ [path]: null }, '파일 삭제');
 
-    const entries = await listFileHistory(repo.dir, path, 'HEAD');
+    const { entries } = await listFileHistory(repo.dir, path, 'HEAD');
     expect(entries.map((entry) => [entry.sha, entry.path, entry.deleted])).toEqual([
       [deletedSha, path, true],
       [modifiedSha, path, false],
@@ -25,7 +25,7 @@ test('이름이 바뀐 파일의 각 커밋에서 당시 경로와 내용을 읽
       [originalSha, oldPath, false],
     ]);
     const atRename = await listFileHistory(repo.dir, path, renamedSha);
-    expect(atRename.map((entry) => entry.sha)).toEqual([renamedSha, originalSha]);
+    expect(atRename.entries.map((entry) => entry.sha)).toEqual([renamedSha, originalSha]);
     expect(await readFileSnapshot(repo.dir, oldPath, originalSha)).toBe(original);
     expect(await readFileSnapshot(repo.dir, path, modifiedSha)).toBe(modified);
     await expect(readFileSnapshot(repo.dir, path, deletedSha)).rejects.toThrow('이 커밋에 파일이 없습니다');
@@ -53,6 +53,31 @@ test('이름 변경 전후에 선택한 커밋으로 코드와 줄 이력을 비
     expect(patch).toContain('-' + original + '+' + modified);
     const blame = await readLineBlame(repo.dir, { path: oldPath, line: 1, diff: { source, side: 'old' } });
     expect(blame.commits[0].sha).toBe(from);
+  } finally {
+    await rm(repo.dir, { recursive: true, force: true });
+  }
+});
+
+test('새 커밋이 생겨도 다음 페이지에서 이름 변경 전 이력을 이어 본다', async () => {
+  const repo = await gitFixture();
+  try {
+    const oldPath = 'old.ts';
+    const path = 'new.ts';
+    const firstSha = await repo.commit({ [oldPath]: 'version 0\n' }, '파일 작성');
+    const renamedSha = await repo.commit({ [oldPath]: null, [path]: 'version 0\n' }, '이름 변경');
+    for (let version = 1; version <= 19; version++) {
+      await repo.commit({ [path]: `version ${version}\n` }, `수정 ${version}`);
+    }
+
+    const firstPage = await listFileHistory(repo.dir, path, 'HEAD');
+    expect(firstPage.entries).toHaveLength(20);
+    expect(firstPage.entries.at(-1)).toMatchObject({ sha: renamedSha, path });
+    if (!firstPage.next) throw new Error('다음 페이지가 없습니다');
+    await repo.commit({ [path]: 'version 20\n' }, '다음 수정');
+    const { ref, offset } = firstPage.next;
+    const secondPage = await listFileHistory(repo.dir, path, ref, offset);
+    expect(secondPage.entries).toMatchObject([{ sha: firstSha, path: oldPath }]);
+    expect(secondPage.next).toBeNull();
   } finally {
     await rm(repo.dir, { recursive: true, force: true });
   }

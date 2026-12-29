@@ -39,6 +39,11 @@ export interface FileHistoryEntry extends Omit<Commit, 'body' | 'email'> {
   deleted: boolean;
 }
 
+export interface FileHistoryPage {
+  entries: FileHistoryEntry[];
+  next: { ref: string; offset: number } | null;
+}
+
 export interface FilePair {
   image?: boolean;
   original: string;

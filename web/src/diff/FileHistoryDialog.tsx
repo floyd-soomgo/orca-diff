@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import type { Change, FileHistoryEntry, Source } from '../../../server/shared/types.ts';
+import type { Change, FileHistoryPage, Source } from '../../../server/shared/types.ts';
 import { getFileHistory } from '../api.ts';
 import { useStore } from '../store.ts';
 
@@ -22,23 +22,24 @@ export function FileHistoryDialog() {
   const openFile = useStore((state) => state.openFile);
   const openDiff = useStore((state) => state.openDiff);
   const [selectedShaList, setSelectedShaList] = useState<string[]>([]);
-  const [result, setResult] = useState<{ target: Target; entries: FileHistoryEntry[] } | { target: Target; error: string }>();
+  const [result, setResult] = useState<{ target: Target; page: FileHistoryPage } | { target: Target; error: string }>();
+  const [more, setMore] = useState<'loading' | { error: string } | null>(null);
 
   useEffect(() => {
     if (!target) return;
     let cancelled = false;
     dialog.current?.showModal();
     getFileHistory(target.path, target.ref)
-      .then((entries) => { if (!cancelled) setResult({ target, entries }); })
+      .then((page) => { if (!cancelled) setResult({ target, page }); })
       .catch((error: Error) => { if (!cancelled) setResult({ target, error: error.message }); });
     return () => { cancelled = true; };
   }, [target]);
 
   if (!target) return null;
   const current = result?.target === target ? result : undefined;
-  const selectedEntryList = current && 'entries' in current
-    ? current.entries.filter((entry) => selectedShaList.includes(entry.sha))
-    : [];
+  const entryList = current && 'page' in current ? current.page.entries : [];
+  const next = current && 'page' in current ? current.page.next : null;
+  const selectedEntryList = entryList.filter((entry) => selectedShaList.includes(entry.sha));
   const canCompare = selectedEntryList.length === 2;
   return (
     <dialog
@@ -47,6 +48,7 @@ export function FileHistoryDialog() {
       aria-labelledby="file-history-title"
       onClose={() => {
         setSelectedShaList([]);
+        setMore(null);
         useHistoryTarget.setState({ target: null });
       }}
     >
@@ -54,10 +56,10 @@ export function FileHistoryDialog() {
       <div className="git-history-path">{target.path}</div>
       {!current ? <p role="status">파일 이력을 불러오는 중…</p> : 'error' in current ? (
         <p role="alert">{current.error}</p>
-      ) : current.entries.length === 0 ? <p>파일을 변경한 커밋이 없습니다.</p> : (
+      ) : entryList.length === 0 && !next ? <p>파일을 변경한 커밋이 없습니다.</p> : (
         <div className="git-history-list file-history-list">
           <ol>
-            {current.entries.map(({ sha, subject, author, time, path, deleted }) => {
+            {entryList.map(({ sha, subject, author, time, path, deleted }) => {
               const details = (
                 <>
                   <div>{subject || '(제목 없는 커밋)'}</div>
@@ -89,6 +91,20 @@ export function FileHistoryDialog() {
               );
             })}
           </ol>
+          {more && more !== 'loading' && <p role="alert">{more.error}</p>}
+          {next && (
+            <button type="button" className="file-history-more" disabled={more === 'loading'} onClick={async () => {
+              setMore('loading');
+              try {
+                const page = await getFileHistory(target.path, next.ref, next.offset);
+                if (useHistoryTarget.getState().target !== target) return;
+                setResult({ target, page: { entries: [...entryList, ...page.entries], next: page.next } });
+                setMore(null);
+              } catch (error) {
+                if (useHistoryTarget.getState().target === target) setMore({ error: (error as Error).message });
+              }
+            }}>{more === 'loading' ? '이전 이력을 불러오는 중…' : '이전 이력 더 보기'}</button>
+          )}
         </div>
       )}
       <form method="dialog" className="comment-actions">

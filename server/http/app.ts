@@ -105,7 +105,7 @@ const coreRoutes: Routes = {
   'GET /api/changes': ({ wt, query }) => listChanges(wt, parseSource(query.get('source'))),
   'GET /api/file-pair': ({ wt, query }) => readFilePair(wt, parseSource(query.get('source')), parseChange(query, wt)),
   'GET /api/file-history': ({ wt, query }) =>
-    listFileHistory(wt, query.get('path') ?? '', requireRev(query.get('ref') ?? 'HEAD', 'ref')),
+    listFileHistory(wt, query.get('path') ?? '', requireRev(query.get('ref') ?? 'HEAD', 'ref'), Number(query.get('offset') ?? 0)),
   'GET /api/line-blame': ({ wt, query }) => {
     const path = query.get('path');
     const line = Number(query.get('line'));
